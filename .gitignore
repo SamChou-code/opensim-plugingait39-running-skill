@@ -1,0 +1,28 @@
+# Python cache & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+*.egg-info/
+
+# Experimental motion capture & simulation data (never commit subject data)
+*.c3d
+*.trc
+*.mot
+*.sto
+*.osim
+*.xlsx
+*.xls
+*.csv
+*.png
+*.pdf
+*.log
+Results/
+data/
+
+# OS / IDE artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

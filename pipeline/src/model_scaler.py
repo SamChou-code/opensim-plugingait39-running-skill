@@ -113,6 +113,13 @@ def scale_subject_model(subject_id, static_trc_path, model_dir, anthropometrics)
     """Build PiG39 generic template, run ScaleTool, and verify static bony-landmark IK."""
     os.makedirs(model_dir, exist_ok=True)
     anat = estimate_static_anatomy(static_trc_path)
+    t_st, _, _ = read_trc(static_trc_path)
+    if t_st[-1] >= 3.0:
+        t0, t1 = 0.5, 3.0
+    elif t_st[-1] >= 0.8:
+        t0, t1 = 0.2, float(t_st[-1] - 0.05)
+    else:
+        t0, t1 = float(t_st[0]), float(t_st[-1])
 
     gen_osim_fn = "RajagopalLaiUhlrich2023_PiG39.osim"
     gen_osim_path = os.path.join(model_dir, gen_osim_fn)
@@ -232,7 +239,7 @@ def scale_subject_model(subject_id, static_trc_path, model_dir, anthropometrics)
         </objects>
       </ScaleSet>
       <marker_file>{rel_static_trc}</marker_file>
-      <time_range>0.5 3.0</time_range>
+      <time_range>{t0:.4f} {t1:.4f}</time_range>
       <preserve_mass_distribution>true</preserve_mass_distribution>
       <output_scale_file>{subject_id}_ScaleSet.xml</output_scale_file>
     </ModelScaler>
@@ -285,7 +292,7 @@ def scale_subject_model(subject_id, static_trc_path, model_dir, anthropometrics)
       </IKTaskSet>
       <marker_file>{rel_static_trc}</marker_file>
       <coordinate_file>Unassigned</coordinate_file>
-      <time_range>0.5 3.0</time_range>
+      <time_range>{t0:.4f} {t1:.4f}</time_range>
       <output_motion_file>{subject_id}_Static_Pose.mot</output_motion_file>
       <output_model_file>{scaled_osim_fn}</output_model_file>
       <output_marker_file>{subject_id}_Scaled_Markers.xml</output_marker_file>
@@ -315,7 +322,7 @@ def scale_subject_model(subject_id, static_trc_path, model_dir, anthropometrics)
 {tasks_xml}
     </objects></IKTaskSet>
     <marker_file>{rel_static_trc}</marker_file>
-    <time_range>0.5 3.0</time_range>
+    <time_range>{t0:.4f} {t1:.4f}</time_range>
     <output_motion_file>{subject_id}_Static_IK_Check.mot</output_motion_file>
     <report_errors>true</report_errors>
     <report_marker_locations>false</report_marker_locations>

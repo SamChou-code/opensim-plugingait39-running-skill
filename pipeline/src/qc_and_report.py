@@ -12,7 +12,7 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
-from config import LEG_12_COORDS, MUSCLE_GROUPS
+from config import LEG_12_COORDS, MUSCLE_GROUPS, MUSCLE_TO_GROUP, MUSCLE_GROUP_RANK
 from src.model_scaler import read_sto
 
 
@@ -74,7 +74,7 @@ def generate_subject_report(subject_id, sub_out_dir, scaled_osim_path, scale_inf
     m80 = [el.attrib['name'] for el in root.findall('.//ForceSet/objects/*') if 'Muscle' in el.tag]
 
     trials_sorted = sorted(trial_ids, key=_parse_speed_kph)
-    checklist_rows, reserve_rows, muscle_rows, group_rows, jcf_rows = [], [], [], [], []
+    checklist_rows, reserve_rows, muscle_rows, classified_muscle_rows, group_rows, jcf_rows = [], [], [], [], [], []
     gc_data = {}
 
     for trial_id in trials_sorted:
@@ -193,20 +193,36 @@ def generate_subject_report(subject_id, sub_out_dir, scaled_osim_path, scale_inf
             'so_max_reserve_rms_pct': round(max_res_rms_pct, 2),
         })
 
-        # 5. Individual muscles & muscle groups
+        # 5. Individual muscles (raw & classified by running group) & muscle groups
         for m in m80:
             fv, av = so_f[m].values, so_a[m].values
+            pk_f = round(float(fv.max()), 2)
+            pk_f_bw = round(float(fv.max() / bw_N), 3)
+            mn_f = round(float(fv.mean()), 2)
+            mn_f_bw = round(float(fv.mean() / bw_N), 3)
+            pk_a = round(float(av.max()), 3)
             muscle_rows.append({
                 'trial_id': trial_id, 'speed_kph': speed, 'muscle': m,
-                'peak_force_N': round(float(fv.max()), 2),
-                'peak_force_BW': round(float(fv.max() / bw_N), 3),
-                'mean_force_N': round(float(fv.mean()), 2),
-                'peak_activation': round(float(av.max()), 3),
+                'peak_force_N': pk_f,
+                'peak_force_BW': pk_f_bw,
+                'mean_force_N': mn_f,
+                'peak_activation': pk_a,
+            })
+            rank, gbase, side = MUSCLE_TO_GROUP.get(m, (99, 'Other', m[-1]))
+            classified_muscle_rows.append({
+                'trial_id': trial_id, 'speed_kph': speed, 'side': side,
+                'importance_rank': rank, 'muscle_group': gbase, 'muscle': m,
+                'peak_force_N': pk_f, 'peak_force_BW': pk_f_bw,
+                'mean_force_N': mn_f, 'mean_force_BW': mn_f_bw,
+                'peak_activation': pk_a,
             })
         for gname in MUSCLE_GROUPS:
             gv = grp_df[gname].values
+            gbase, side = gname.rsplit('_', 1)
             group_rows.append({
-                'trial_id': trial_id, 'speed_kph': speed, 'muscle_group': gname,
+                'trial_id': trial_id, 'speed_kph': speed, 'side': side,
+                'importance_rank': MUSCLE_GROUP_RANK.get(gbase, 99),
+                'muscle_group': gname,
                 'peak_force_N': round(float(gv.max()), 2),
                 'peak_force_BW': round(float(gv.max() / bw_N), 3),
                 'mean_force_N': round(float(gv.mean()), 2),
@@ -254,14 +270,21 @@ def generate_subject_report(subject_id, sub_out_dir, scaled_osim_path, scale_inf
     df_chk = pd.DataFrame(checklist_rows)
     df_res = pd.DataFrame(reserve_rows)
     df_mus = pd.DataFrame(muscle_rows)
-    df_grp = pd.DataFrame(group_rows)
+    df_mus_cls = pd.DataFrame(classified_muscle_rows).sort_values(
+        ['speed_kph', 'side', 'importance_rank', 'muscle'], kind='mergesort'
+    )
+    df_grp = pd.DataFrame(group_rows).sort_values(
+        ['speed_kph', 'side', 'importance_rank'], kind='mergesort'
+    )
     df_jcf = pd.DataFrame(jcf_rows)
 
+    n_spd = len(trials_sorted)
     df_chk.to_csv(os.path.join(sum_dir, f"{subject_id}_OpenSim_Checklist_Report.csv"), index=False)
     df_res.to_csv(os.path.join(sum_dir, f"{subject_id}_Reserve_Summary.csv"), index=False)
-    df_mus.to_csv(os.path.join(sum_dir, f"{subject_id}_Muscle_Force_Summary_5Speeds.csv"), index=False)
-    df_grp.to_csv(os.path.join(sum_dir, f"{subject_id}_MuscleGroup_Force_Summary_5Speeds.csv"), index=False)
-    df_jcf.to_csv(os.path.join(sum_dir, f"{subject_id}_KneeAnkle_ContactForce_Summary_5Speeds.csv"), index=False)
+    df_mus.to_csv(os.path.join(sum_dir, f"{subject_id}_Muscle_Force_Summary_{n_spd}Speeds.csv"), index=False)
+    df_mus_cls.to_csv(os.path.join(sum_dir, f"{subject_id}_Muscle_Force_Classified_Summary_{n_spd}Speeds.csv"), index=False)
+    df_grp.to_csv(os.path.join(sum_dir, f"{subject_id}_MuscleGroup_Force_Summary_{n_spd}Speeds.csv"), index=False)
+    df_jcf.to_csv(os.path.join(sum_dir, f"{subject_id}_KneeAnkle_ContactForce_Summary_{n_spd}Speeds.csv"), index=False)
 
     # Plots
     _plot_all(subject_id, sum_dir, trials_sorted, df_chk, gc_data, bw_N)

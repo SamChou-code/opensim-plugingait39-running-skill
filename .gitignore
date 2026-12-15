@@ -15,6 +15,7 @@ venv/
 *.xlsx
 *.xls
 *.csv
+!docs/Running_Muscle_Group_Classification_Guide.csv
 *.png
 *.pdf
 *.log

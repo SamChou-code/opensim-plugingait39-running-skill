@@ -110,24 +110,27 @@ LEG_12_COORDS = [
     'hip_flexion_l', 'hip_adduction_l', 'hip_rotation_l', 'knee_angle_l', 'ankle_angle_l', 'subtalar_angle_l',
 ]
 
-# Major lower-limb functional muscle groups (all 80 muscles mapped per side)
+# Major lower-limb functional muscle groups ranked by running biomechanical importance (1->10)
+# Covers 100% of unilateral 40 / bilateral 80 muscles in RajagopalLaiUhlrich2023.osim with zero overlap
 MUSCLE_GROUPS_BASE = {
-    'Quadriceps': ['recfem', 'vasint', 'vaslat', 'vasmed'],
+    'TricepsSurae': ['soleus', 'gasmed', 'gaslat'],
+    'Quadriceps': ['vaslat', 'vasmed', 'vasint', 'recfem'],
     'Hamstrings': ['bflh', 'bfsh', 'semimem', 'semiten'],
+    'HipAbductors_GluteMedMin': ['glmed1', 'glmed2', 'glmed3', 'glmin1', 'glmin2', 'glmin3', 'piri'],
     'GluteusMaximus': ['glmax1', 'glmax2', 'glmax3'],
-    'GluteusMediusMinimus': ['glmed1', 'glmed2', 'glmed3', 'glmin1', 'glmin2', 'glmin3'],
-    'IliopsoasHipFlexors': ['iliacus', 'psoas', 'sart', 'tfl'],
-    'HipAdductors': ['addbrev', 'addlong', 'addmagDist', 'addmagIsch', 'addmagMid', 'addmagProx', 'grac'],
-    'DeepHipExternalRotators': ['piri'],
-    'TricepsSurae_Soleus': ['soleus'],
-    'TricepsSurae_Gastrocnemius': ['gaslat', 'gasmed'],
-    'TricepsSurae_Total': ['soleus', 'gaslat', 'gasmed'],
-    'Dorsiflexors_TibAnt': ['tibant', 'edl', 'ehl'],
-    'DeepPlantarflexors_Invertors': ['tibpost', 'fdl', 'fhl'],
-    'Peroneals_Evertors': ['perbrev', 'perlong'],
+    'HipFlexors_Iliopsoas': ['iliacus', 'psoas', 'sart', 'tfl'],
+    'HipAdductors': ['addbrev', 'addlong', 'addmagProx', 'addmagMid', 'addmagDist', 'addmagIsch', 'grac'],
+    'AnkleDorsiflexors': ['tibant', 'edl', 'ehl'],
+    'AnkleInvertors_DeepPF': ['tibpost', 'fdl', 'fhl'],
+    'AnkleEvertors_Peroneals': ['perlong', 'perbrev'],
 }
 
+MUSCLE_GROUP_RANK = {gname: i + 1 for i, gname in enumerate(MUSCLE_GROUPS_BASE)}
 MUSCLE_GROUPS = {}
+MUSCLE_TO_GROUP = {}
 for side in ('r', 'l'):
     for gname, stems in MUSCLE_GROUPS_BASE.items():
-        MUSCLE_GROUPS[f"{gname}_{side}"] = [f"{s}_{side}" for s in stems]
+        cols = [f"{s}_{side}" for s in stems]
+        MUSCLE_GROUPS[f"{gname}_{side}"] = cols
+        for c in cols:
+            MUSCLE_TO_GROUP[c] = (MUSCLE_GROUP_RANK[gname], gname, side)

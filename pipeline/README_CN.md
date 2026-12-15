@@ -51,7 +51,7 @@ python run_batch_all.py --subjects S01 S02 S26
 ## 四、主要交付结果文件（每条跑速目录下）
 
 - **个体化肌肉骨骼模型**：`Model/<Sub>_Scaled.osim` 及各速度动力学一致模型 `<trial>_RRA_Model.osim`
-- **下肢肌肉力（80 块）**：`<trial>_MuscleForces_N.csv`（牛顿 `N`）及 `<trial>_MuscleActivations.csv`（`0–1`）
-- **下肢主要功能肌群合力**：`<trial>_MuscleGroupForces_N.csv`（涵盖 `Quadriceps`、`Hamstrings`、`GluteusMaximus`、`GluteusMediusMinimus`、`IliopsoasHipFlexors`、`HipAdductors`、`TricepsSurae_Soleus`、`TricepsSurae_Gastrocnemius`、`TricepsSurae_Total`、`Dorsiflexors_TibAnt`、`DeepPlantarflexors_Invertors`、`Peroneals_Evertors`）
+- **下肢肌肉力（80 块）**：`<trial>_MuscleForces_N.csv`（牛顿 `N`）、`<trial>_MuscleActivations.csv`（`0–1`）及按跑步重要度 `1→10` 分类排序的 **`<trial>_MuscleForces_Classified_N.csv`**（列名带 `G01_TricepsSurae_r__soleus_r` 分组标签）
+- **下肢主要功能肌群合力（10 大核心肌群按重要度排序）**：`<trial>_MuscleGroupForces_N.csv`（逐帧标量求和，涵盖 `TricepsSurae`、`Quadriceps`、`Hamstrings`、`HipAbductors_GluteMedMin`、`GluteusMaximus`、`HipFlexors_Iliopsoas`、`HipAdductors`、`AnkleDorsiflexors`、`AnkleInvertors_DeepPF`、`AnkleEvertors_Peroneals`，100% 覆盖单侧 40 / 双侧 80 块肌肉且互不重叠）
 - **膝、踝关节接触力**：`<trial>_KneeAnkle_ContactForces.csv`（含左右膝/踝三维分量 `fx/fy/fz` 与合接触力 `resultant`，同时提供 `N` 与体重倍数 `BW`）
-- **质控与汇总（`Summary/` 目录下）**：`<Sub>_OpenSim_Checklist_Report.csv`、`<Sub>_Reserve_Summary.csv`、`<Sub>_MuscleGroup_Force_Summary_5Speeds.csv`、`<Sub>_KneeAnkle_ContactForce_Summary_5Speeds.csv` 及 5 张高清 PNG 曲线看板。
+- **质控与汇总（`Summary/` 目录下）**：`<Sub>_OpenSim_Checklist_Report.csv`、`<Sub>_Reserve_Summary.csv`、`<Sub>_Muscle_Force_Summary_<N>Speeds.csv`、`<Sub>_Muscle_Force_Classified_Summary_<N>Speeds.csv`、`<Sub>_MuscleGroup_Force_Summary_<N>Speeds.csv`、`<Sub>_KneeAnkle_ContactForce_Summary_<N>Speeds.csv` 及 5 张高清 PNG 曲线看板。

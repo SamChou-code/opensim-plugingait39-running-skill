@@ -18,6 +18,8 @@ from config import (
     CORE_TIME_RANGE,
     BONY_IK_WEIGHTS,
     LEG_12_COORDS,
+    MUSCLE_GROUPS_BASE,
+    MUSCLE_GROUP_RANK,
     MUSCLE_GROUPS,
 )
 from src.model_scaler import read_sto
@@ -32,6 +34,31 @@ def _retry_io(fn, *args, retries=8, delay=0.5, **kwargs):
             if i == retries - 1:
                 raise
             time.sleep(delay)
+
+
+def export_muscle_group_tables(df_f, tdir, trial_id):
+    """
+    Export both:
+      1) <trial>_MuscleGroupForces_N.csv: summed scalar force (N) per importance-ranked group (20 cols).
+      2) <trial>_MuscleForces_Classified_N.csv: all 80 individual muscles sorted and tagged by group rank.
+    """
+    grp_df = pd.DataFrame({'time': df_f['time']})
+    for gname, cols in MUSCLE_GROUPS.items():
+        valid_cols = [c for c in cols if c in df_f.columns]
+        grp_df[gname] = df_f[valid_cols].sum(axis=1)
+    grp_df.to_csv(os.path.join(tdir, f"{trial_id}_MuscleGroupForces_N.csv"), index=False)
+
+    cls_data = {'time': df_f['time']}
+    for side in ('r', 'l'):
+        for gname, stems in MUSCLE_GROUPS_BASE.items():
+            rank = MUSCLE_GROUP_RANK[gname]
+            for s in stems:
+                col = f"{s}_{side}"
+                if col in df_f.columns:
+                    cls_data[f"G{rank:02d}_{gname}_{side}__{col}"] = df_f[col].values
+    cls_df = pd.DataFrame(cls_data)
+    cls_df.to_csv(os.path.join(tdir, f"{trial_id}_MuscleForces_Classified_N.csv"), index=False)
+    return grp_df, cls_df
 
 
 def write_mot_from_df(path, df, title="Coordinates"):
@@ -412,17 +439,12 @@ def run_trial_pipeline(trial_id, tdir, scaled_osim_path, mass_kg, missing_bony_p
     with open(os.path.join(tdir, f"{trial_id}_SO.log"), 'w', encoding='utf-8') as f:
         f.write(r_so.stdout + "\n" + r_so.stderr)
 
-    # Export clean 80-muscle CSVs and Major Muscle Group CSV
+    # Export clean 80-muscle CSVs, Major Muscle Group summed CSV, and classified 80-muscle CSV
     df_f = read_sto(os.path.join(tdir, f"{trial_id}_SO_force.sto"))
     df_a = read_sto(os.path.join(tdir, f"{trial_id}_SO_activation.sto"))
     df_f[['time'] + m80].to_csv(os.path.join(tdir, f"{trial_id}_MuscleForces_N.csv"), index=False)
     df_a[['time'] + m80].to_csv(os.path.join(tdir, f"{trial_id}_MuscleActivations.csv"), index=False)
-
-    grp_df = pd.DataFrame({'time': df_f['time']})
-    for gname, cols in MUSCLE_GROUPS.items():
-        valid_cols = [c for c in cols if c in df_f.columns]
-        grp_df[gname] = df_f[valid_cols].sum(axis=1)
-    grp_df.to_csv(os.path.join(tdir, f"{trial_id}_MuscleGroupForces_N.csv"), index=False)
+    export_muscle_group_tables(df_f, tdir, trial_id)
 
     # 6. Knee & Ankle Joint Contact Forces (JointReaction Analysis)
     jrf_setup_fn = f"{trial_id}_JRF_Setup.xml"

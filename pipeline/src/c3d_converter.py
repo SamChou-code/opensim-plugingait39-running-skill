@@ -271,6 +271,11 @@ def convert_dynamic_c3d(dyn_c3d_path, out_trc_path, out_grf_mot_path, origin_mm,
     center_mm = corners.mean(axis=0)
     ch = [c - 1 for c in dyn['params'][('FORCE_PLATFORM', 'CHANNEL')][FORCE_PLATE_INDEX]]
     F_fp = dyn['analog'][:, ch[:3]]
+    if float(np.abs(F_fp).max()) < 50.0:
+        raise RuntimeError(
+            f"{dyn_c3d_path}: Force Plate #8 analog channels are empty/zero "
+            f"(max={float(np.abs(F_fp).max()):.2f} N); cannot run dynamics without GRF."
+        )
     M_fp = dyn['analog'][:, ch[3:6]]
 
     x_axis = corners[0] - corners[1]; x_axis /= np.linalg.norm(x_axis)

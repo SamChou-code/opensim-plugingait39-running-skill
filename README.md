@@ -27,10 +27,11 @@ opensim-plugingait39-running-skill/
 │       ├── opensim_pipeline.py                     # 24 骨性点 IK -> 2-Pass RRA -> ID -> SO -> JointReaction
 │       └── qc_and_report.py                        # 官方标准质控评分与 5 CSV + 5 PNG 可视化报告
 └── docs/
-    └── OpenSim_Running_Workflow_Summary_CN.md      # 完整计算流程总结（模型选型与 7 步核心细节）
+    ├── OpenSim_Running_Workflow_Summary_CN.md      # 完整计算流程总结（模型选型与 7 步核心细节）
+    └── Running_Muscle_Group_Classification_Guide.csv # 跑步 10 大功能肌群重要度分类依据与文献对照表
 ```
 
-> **数据隐私说明**：本仓库仅包含算法源代码、Skill 规范与技术文档，**不包含任何受试者原始 `.c3d`、人体测量表或仿真输出数据**。
+> **数据隐私说明**：本仓库仅包含算法源代码、Skill 规范、技术文档与肌群分类参考表（[Running_Muscle_Group_Classification_Guide.csv](docs/Running_Muscle_Group_Classification_Guide.csv)），**不包含任何受试者原始 `.c3d`、人体测量表或仿真输出数据**。
 
 ---
 
@@ -77,11 +78,13 @@ python pipeline/run_subject.py --subject S26 --workers 5
 python pipeline/run_batch_all.py --subjects S01 S02 S26
 ```
 
+> **VS Code 手动运行提示（0 Token 消耗）**：在 VS Code 中打开 `pipeline/` 文件夹后，使用 `` Ctrl + ` `` 打开集成终端即可直接运行上述命令（若 5 线程并发导致 CPU 满载，可将 `--workers 5` 调整为 `--workers 3`）。
+
 ---
 
 ## 三、核心算法设计要点
 
-1. **坐标系严格右手对齐与 8 号力台滤波**：Vicon `(X_fwd, Y_left, Z_up)` → OpenSim `(X_fwd, Y_up, Z_right)`（`det = +1`），仅提取 8 号力台（索引 `7`），不做引入负偏置的飞行期中位数扣除；先做 `12 Hz` 零相位 Butterworth 滤波再算 COP 与自由力矩 `Ty`，并以脚部垂直高度 `Y_os`（索引 `1`）划分左右支撑相。
+1. **坐标系严格右手对齐与 8 号力台滤波**：Vicon `(X_fwd, Y_left, Z_up)` → OpenSim `(X_fwd, Y_up, Z_right)`（`det = +1`），仅提取 8 号力台（索引 `7`，含空力台通道拦截校验），不做引入负偏置的飞行期中位数扣除；先做 `12 Hz` 零相位 Butterworth 滤波再算 COP 与自由力矩 `Ty`，并以脚部垂直高度 `Y_os`（索引 `1`）划分左右支撑相。
 2. **24 个核心骨性标志点优先 IK**：忽略软组织晃动大的大腿/小腿/上臂/前臂追踪点（`LTHI/RTHI/LTIB/RTIB/...`）及头/手指点，若个别骨性点缺帧 `> 5%` 自动降级跳过。
 3. **两轮紧致 RRA + 80 肌肉模型回写**：RRA 第 1 轮调整躯干质心后写回 `Scaled.osim`（避免丢失 80 块肌肉），第 2 轮紧致跟踪后均匀重采样至 `200 Hz`。
-4. **禁止二次滤波与 SO 生理设置**：ID / SO / `JointReaction` 均设 `lowpass_cutoff_frequency_for_coordinates = -1`，SO 针对高速跑步关闭刚性肌腱 F-V 衰减（`use_muscle_physiology = false`），实现全步态 `0` 失败帧，随后在 `child` 局部坐标系下输出左右膝（`walker_knee_r/l`）与踝（`ankle_r/l`）三维及合接触力（`N` 与 `BW`）。
+4. **禁止二次滤波、10 大功能肌群分类与关节接触力**：ID / SO / `JointReaction` 均设 `lowpass_cutoff_frequency_for_coordinates = -1`，SO 针对高速跑步关闭刚性肌腱 F-V 衰减（`use_muscle_physiology = false`），导出 80 块单肌 CSV、按跑步重要度 `1→10` 分类排序的 `<trial>_MuscleForces_Classified_N.csv` 及标量求和的 `<trial>_MuscleGroupForces_N.csv`（依据 Hamner et al. 2010、Dorn et al. 2012、Hamner & Delp 2013 等文献），随后在 `child` 局部坐标系下输出左右膝（`walker_knee_r/l`）与踝（`ankle_r/l`）三维及合接触力（`N` 与 `BW`）。

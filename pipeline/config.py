@@ -31,6 +31,13 @@ BODY_MEASUREMENT_XLSX = os.path.join(DATA_ROOT, "Body_Measurement.xlsx")
 
 # Force plate & signal processing parameters
 FORCE_PLATE_INDEX = 7          # 0-based index for Vicon Force Plate #8
+# Calibrated lab Force Plate #8 corners (mm) fallback when C3D headers are reset/uncalibrated
+CALIBRATED_FP8_CORNERS_MM = [
+    [3295.37451172, -1449.94079590, 100.0],
+    [3304.53735352, -2499.90063477, 100.0],
+    [ 994.62554932, -2520.05932617, 100.0],
+    [ 985.46252441, -1470.09924316, 100.0],
+]
 GRF_CUTOFF_HZ = 12.0           # 4th-order zero-lag Butterworth cutoff before COP
 FZ_STANCE_THRESH_N = 20.0      # Vertical GRF threshold for stance phase detection
 MIN_STANCE_MS = 60.0           # Minimum valid stance duration (ms)

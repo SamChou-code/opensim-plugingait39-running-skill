@@ -338,14 +338,28 @@ def scale_subject_model(subject_id, static_trc_path, model_dir, anthropometrics)
     df_e = read_sto(err_sto)
 
     scaled_osim_path = os.path.join(model_dir, scaled_osim_fn)
-    stree = ET.parse(scaled_osim_path).getroot()
-    total_mass = sum(float(b.find('mass').text) for b in stree.findall('.//BodySet/objects/Body'))
-    n_musc = len([el for el in stree.findall('.//ForceSet/objects/*') if 'Muscle' in el.tag])
+    stree = ET.parse(scaled_osim_path)
+    sroot = stree.getroot()
+    f_iso_scale = 1.0
+    if float(mass_kg) > 85.0:
+        # Handsfield et al. (2014) / Rajagopal (2016) mass-proportional physiological strength scaling
+        f_iso_scale = float(mass_kg) / 75.337
+        for el in sroot.findall('.//ForceSet/objects/*'):
+            if 'Muscle' in el.tag:
+                fnode = el.find('max_isometric_force')
+                if fnode is not None and fnode.text is not None:
+                    fnode.text = f"{float(fnode.text) * f_iso_scale:.6f}"
+        stree.write(scaled_osim_path, encoding='utf-8', xml_declaration=True)
+        print(f"[{subject_id}] Heavy-subject muscle max_isometric_force scaled by {f_iso_scale:.3f}x (M={mass_kg} kg).", flush=True)
+
+    total_mass = sum(float(b.find('mass').text) for b in sroot.findall('.//BodySet/objects/Body'))
+    n_musc = len([el for el in sroot.findall('.//ForceSet/objects/*') if 'Muscle' in el.tag])
 
     return {
         'scaled_osim_path': scaled_osim_path,
         'total_mass_kg': round(total_mass, 4),
         'n_muscles': n_musc,
+        'f_iso_scale': round(f_iso_scale, 4),
         'static_rms_mm': round(float(df_e['marker_error_RMS'].mean() * 1000.0), 2),
         'static_max_mm': round(float(df_e['marker_error_max'].max() * 1000.0), 2),
         'anatomy': anat,

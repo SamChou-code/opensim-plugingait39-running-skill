@@ -12,6 +12,7 @@ from config import (
     PIG_39_MARKERS,
     BONY_IK_WEIGHTS,
     FORCE_PLATE_INDEX,
+    CALIBRATED_FP8_CORNERS_MM,
     GRF_CUTOFF_HZ,
     FZ_STANCE_THRESH_N,
     MIN_STANCE_MS,
@@ -213,11 +214,46 @@ def audit_bony_markers(c3d_data, t_window=(10.0, 20.0)):
     return missing_pct
 
 
+def _select_treadmill_fp(dyn):
+    """
+    Validate Force Plate #8 CORNERS against actual runner position in Vicon lab frame.
+    If FP#8 CORNERS are uncalibrated (>500 mm away from runner) and calibrated FP#9 exists
+    with live analog signal (e.g., S14, S15), automatically switch to FP#9 (index 8).
+    Otherwise fall back to CALIBRATED_FP8_CORNERS_MM on FP#8.
+    """
+    fp_used = int(dyn['params'][('FORCE_PLATFORM', 'USED')][0])
+    c7 = np.array(dyn['params'][('FORCE_PLATFORM', 'CORNERS')][FORCE_PLATE_INDEX], dtype=float)
+    center7 = c7.mean(axis=0)
+    lbls = [l.strip() for l in dyn['labels']]
+    if 'LASI' in lbls and 'RASI' in lbls:
+        pts_asi = 0.5 * (dyn['points'][:, lbls.index('LASI'), :2] + dyn['points'][:, lbls.index('RASI'), :2])
+        runner_xy = np.nanmedian(pts_asi, axis=0)
+    else:
+        runner_xy = np.nanmedian(dyn['points'][:, :, :2], axis=(0, 1))
+
+    if not np.isfinite(runner_xy).all() or float(np.linalg.norm(center7[:2] - runner_xy)) <= 500.0:
+        return FORCE_PLATE_INDEX, c7
+
+    if fp_used >= 9 and dyn['analog'] is not None:
+        c8 = np.array(dyn['params'][('FORCE_PLATFORM', 'CORNERS')][8], dtype=float)
+        ch8 = [int(x) - 1 for x in dyn['params'][('FORCE_PLATFORM', 'CHANNEL')][8][:3]]
+        if (float(np.linalg.norm(c8.mean(axis=0)[:2] - runner_xy)) <= 500.0
+                and all(0 <= ci < dyn['analog'].shape[1] for ci in ch8)
+                and float(np.abs(dyn['analog'][:, ch8]).max()) >= 50.0):
+            print(f"  [WARN] Uncalibrated FP#8 CORNERS detected (center={np.round(center7,1)}, "
+                  f"runner_xy={np.round(runner_xy,1)}); switching to calibrated FP#9 (index 8, ch 49-54).", flush=True)
+            return 8, c8
+
+    print(f"  [WARN] Uncalibrated FP#8 CORNERS detected (center={np.round(center7,1)}, "
+          f"runner_xy={np.round(runner_xy,1)}); using CALIBRATED_FP8_CORNERS_MM.", flush=True)
+    return FORCE_PLATE_INDEX, np.array(CALIBRATED_FP8_CORNERS_MM, dtype=float)
+
+
 def extract_fp8_origin_mm(dyn_c3d_path):
-    """Return the 3D center (mm) of Vicon Force Plate #8 in lab coordinates."""
+    """Return the 3D center (mm) of the active treadmill force plate in lab coordinates."""
     dyn = read_c3d(dyn_c3d_path)
-    fp8_corners = dyn['params'][('FORCE_PLATFORM', 'CORNERS')][FORCE_PLATE_INDEX]
-    return fp8_corners.mean(axis=0)
+    _, fp_corners = _select_treadmill_fp(dyn)
+    return fp_corners.mean(axis=0)
 
 
 def convert_static_c3d_to_trc(static_c3d_path, out_trc_path, origin_mm):
@@ -236,9 +272,18 @@ def convert_static_c3d_to_trc(static_c3d_path, out_trc_path, origin_mm):
                 idx = np.arange(len(col))
                 pts[:, j, ax] = np.interp(idx, idx[~bad], col[~bad])
     pts_os = vicon_to_opensim_pts(pts, origin_mm)
-    t_s = np.arange(st['nframes']) / st['frame_rate']
+    for hee_name, toe_name in [('LHEE', 'LTOE'), ('RHEE', 'RTOE')]:
+        ih, it = PIG_39_MARKERS.index(hee_name), PIG_39_MARKERS.index(toe_name)
+        dx = float(np.nanmean(pts_os[:, it, 0] - pts_os[:, ih, 0]))
+        if dx < 0.0:
+            print(f"  [WARN] Swapped static markers {hee_name}/{toe_name} detected (dx={dx:.3f}m); auto-swapping.", flush=True)
+            pts_os[:, [ih, it], :] = pts_os[:, [it, ih], :]
+    if pts_os.shape[0] < 10:
+        reps = int(np.ceil(10.0 / pts_os.shape[0]))
+        pts_os = np.tile(pts_os, (reps, 1, 1))[:10]
+    t_s = np.arange(pts_os.shape[0]) / st['frame_rate']
     write_trc(out_trc_path, t_s, PIG_39_MARKERS, pts_os, st['frame_rate'])
-    return st['nframes']
+    return pts_os.shape[0]
 
 
 def convert_dynamic_c3d(dyn_c3d_path, out_trc_path, out_grf_mot_path, origin_mm,
@@ -263,13 +308,13 @@ def convert_dynamic_c3d(dyn_c3d_path, out_trc_path, out_grf_mot_path, origin_mm,
     time_m = np.arange(dyn['nframes']) / dyn['frame_rate']
     write_trc(out_trc_path, time_m, PIG_39_MARKERS, pts_os, dyn['frame_rate'])
 
-    # Force Plate #8 extraction (Type 2)
+    # Treadmill force plate extraction (Type 2: FP#8 default, auto-switch to calibrated FP#9 if FP#8 uncalibrated)
     fp_used = int(dyn['params'][('FORCE_PLATFORM', 'USED')][0])
     if fp_used <= FORCE_PLATE_INDEX:
         raise RuntimeError(f"{dyn_c3d_path}: FORCE_PLATFORM USED={fp_used} < 8")
-    corners = dyn['params'][('FORCE_PLATFORM', 'CORNERS')][FORCE_PLATE_INDEX]
+    fp_idx, corners = _select_treadmill_fp(dyn)
     center_mm = corners.mean(axis=0)
-    ch = [c - 1 for c in dyn['params'][('FORCE_PLATFORM', 'CHANNEL')][FORCE_PLATE_INDEX]]
+    ch = [int(c) - 1 for c in dyn['params'][('FORCE_PLATFORM', 'CHANNEL')][fp_idx]]
     F_fp = dyn['analog'][:, ch[:3]]
     if float(np.abs(F_fp).max()) < 50.0:
         raise RuntimeError(

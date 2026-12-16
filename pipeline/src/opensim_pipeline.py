@@ -100,10 +100,12 @@ def write_external_loads_xml(path, trial_id, grf_mot_fn):
 </OpenSimDocument>""")
 
 
-def write_rra_files(tdir, trial_id):
-    """Write RRA actuator set and tightened PD tracking tasks XMLs."""
+def write_rra_files(tdir, trial_id, mass_kg=65.0):
+    """Write RRA actuator set and tightened PD tracking tasks XMLs (mass-adaptive pelvis weights)."""
     rra_act_fn = f"{trial_id}_RRA_Actuators.xml"
     rra_tasks_fn = f"{trial_id}_RRA_Tasks.xml"
+
+    is_heavy = float(mass_kg) > 80.0
 
     act_lines = []
     def add_a(name, coord, opt):
@@ -131,10 +133,16 @@ def write_rra_files(tdir, trial_id):
                 '<ForceSet name="RRA_Actuators"><objects>\n' + "\n".join(act_lines) +
                 '\n</objects></ForceSet></OpenSimDocument>')
 
-    # Tightened PD gains so high-speed running knee swing stays < 5 deg MAX error
-    task_specs = [
-        ('pelvis_tx', 15, 625), ('pelvis_ty', 30, 625), ('pelvis_tz', 15, 625),
-        ('pelvis_tilt', 5, 625), ('pelvis_list', 5, 625), ('pelvis_rotation', 5, 625),
+    # Tightened PD gains so high-speed running knee swing stays < 5 deg MAX error;
+    # moderate pelvis tracking boost for heavy subjects (>80 kg) prevents drift without inflating MX/MZ.
+    pelvis_specs = (
+        [('pelvis_tx', 20, 625), ('pelvis_ty', 40, 625), ('pelvis_tz', 20, 625),
+         ('pelvis_tilt', 15, 625), ('pelvis_list', 15, 625), ('pelvis_rotation', 15, 625)]
+        if is_heavy else
+        [('pelvis_tx', 15, 625), ('pelvis_ty', 30, 625), ('pelvis_tz', 15, 625),
+         ('pelvis_tilt', 5, 625), ('pelvis_list', 5, 625), ('pelvis_rotation', 5, 625)]
+    )
+    task_specs = pelvis_specs + [
         ('hip_flexion_r', 2500, 3600), ('hip_adduction_r', 2500, 3600), ('hip_rotation_r', 2500, 3600),
         ('knee_angle_r', 4000, 4000), ('ankle_angle_r', 2500, 3600), ('subtalar_angle_r', 2500, 3600),
         ('hip_flexion_l', 2500, 3600), ('hip_adduction_l', 2500, 3600), ('hip_rotation_l', 2500, 3600),
@@ -215,7 +223,7 @@ def run_trial_pipeline(trial_id, tdir, scaled_osim_path, mass_kg, missing_bony_p
         shutil.move(ik_err_src, ik_err_dst)
 
     # 3. 2-Pass Tightened RRA
-    rra_act_fn, rra_tasks_fn = write_rra_files(tdir, trial_id)
+    rra_act_fn, rra_tasks_fn = write_rra_files(tdir, trial_id, mass_kg)
     rra_work1 = os.path.join(tdir, "rra_pass1")
     rra_work2 = os.path.join(tdir, "rra_pass2")
     for rw in (rra_work1, rra_work2):
@@ -421,7 +429,7 @@ def run_trial_pipeline(trial_id, tdir, scaled_osim_path, mass_kg, missing_bony_p
   </AnalyzeTool>
 </OpenSimDocument>""")
 
-    r_so = subprocess.run([OPENSIM_CMD, "run-tool", so_setup_fn], capture_output=True, text=True, cwd=tdir, timeout=600)
+    r_so = subprocess.run([OPENSIM_CMD, "run-tool", so_setup_fn], capture_output=True, text=True, cwd=tdir, timeout=900)
     if r_so.returncode != 0:
         raise RuntimeError(f"SO failed for {trial_id}: {r_so.stderr}")
 
@@ -486,7 +494,7 @@ def run_trial_pipeline(trial_id, tdir, scaled_osim_path, mass_kg, missing_bony_p
   </AnalyzeTool>
 </OpenSimDocument>""")
 
-    r_jrf = subprocess.run([OPENSIM_CMD, "run-tool", jrf_setup_fn], capture_output=True, text=True, cwd=tdir, timeout=600)
+    r_jrf = subprocess.run([OPENSIM_CMD, "run-tool", jrf_setup_fn], capture_output=True, text=True, cwd=tdir, timeout=900)
     if r_jrf.returncode != 0:
         raise RuntimeError(f"JointReaction failed for {trial_id}: {r_jrf.stderr}")
 
